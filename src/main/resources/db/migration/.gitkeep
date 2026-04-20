@@ -1,0 +1,11 @@
+# This directory contains Flyway database migration scripts
+# 
+# Migration files should follow Flyway naming conventions:
+# V{version}__{description}.sql
+# 
+# Examples:
+# V1__Create_initial_schema.sql
+# V2__Add_user_table.sql
+# V2.1__Add_user_email_column.sql
+#
+# For more information, see: https://flywaydb.org/documentation/concepts/migrations#naming
