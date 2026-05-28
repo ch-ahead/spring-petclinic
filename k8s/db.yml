@@ -1,17 +1,57 @@
 ---
-apiVersion: v1
-kind: Secret
+apiVersion: external-secrets.io/v1beta1
+kind: SecretStore
 metadata:
-  name: demo-db
-type: servicebinding.io/postgresql
-stringData:
-  type: "postgresql"
-  provider: "postgresql"
-  host: "demo-db"
-  port: "5432"
-  database: "petclinic"
-  username: "user"
-  password: "pass"
+  name: gcpsm-secret-store
+spec:
+  provider:
+    gcpsm:
+      projectId: "${GCP_PROJECT_ID}"
+      auth:
+        workloadIdentity:
+          clusterLocation: "${GCP_CLUSTER_LOCATION}"
+          clusterName: "${GCP_CLUSTER_NAME}"
+          serviceAccountRef:
+            name: petclinic-workload-identity
+
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: demo-db-credentials
+spec:
+  refreshInterval: 15s
+  secretStoreRef:
+    name: gcpsm-secret-store
+    kind: SecretStore
+  target:
+    name: demo-db
+    creationPolicy: Owner
+    template:
+      type: servicebinding.io/postgresql
+      data:
+        type: "postgresql"
+        provider: "postgresql"
+        host: "demo-db"
+        port: "5432"
+        database: "petclinic"
+        username: "{{ .dbUsername }}"
+        password: "{{ .dbPassword }}"
+  data:
+  - secretKey: dbUsername
+    remoteRef:
+      key: db-username
+  - secretKey: dbPassword
+    remoteRef:
+      key: db-password
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: petclinic-workload-identity
+  annotations:
+    iam.gke.io/gcp-service-account: petclinic-gsa@${GCP_PROJECT_ID}.iam.gserviceaccount.com
 
 ---
 apiVersion: v1
@@ -40,6 +80,7 @@ spec:
       labels:
         app: demo-db
     spec:
+      serviceAccountName: petclinic-workload-identity
       containers:
         - image: postgres:18.3
           name: postgresql

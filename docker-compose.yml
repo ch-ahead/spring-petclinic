@@ -4,18 +4,28 @@ services:
     ports:
       - "3306:3306"
     environment:
-      - MYSQL_ROOT_PASSWORD=
-      - MYSQL_ALLOW_EMPTY_PASSWORD=true
-      - MYSQL_USER=petclinic
-      - MYSQL_PASSWORD=petclinic
-      - MYSQL_DATABASE=petclinic
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:-}
+      - MYSQL_ALLOW_EMPTY_PASSWORD=${MYSQL_ALLOW_EMPTY_PASSWORD:-true}
+      - MYSQL_USER=${MYSQL_USER:-petclinic}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-petclinic}
     volumes:
       - "./conf.d:/etc/mysql/conf.d:ro"
+    secrets:
+      - mysql_password
   postgres:
     image: postgres:18.3
     ports:
       - "5432:5432"
     environment:
-      - POSTGRES_PASSWORD=petclinic
-      - POSTGRES_USER=petclinic
-      - POSTGRES_DB=petclinic
+      - POSTGRES_PASSWORD_FILE=/run/secrets/postgres_password
+      - POSTGRES_USER=${POSTGRES_USER:-petclinic}
+      - POSTGRES_DB=${POSTGRES_DB:-petclinic}
+    secrets:
+      - postgres_password
+
+secrets:
+  mysql_password:
+    file: ${MYSQL_PASSWORD_FILE:-./secrets/mysql_password.txt}
+  postgres_password:
+    file: ${POSTGRES_PASSWORD_FILE:-./secrets/postgres_password.txt}

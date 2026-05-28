@@ -46,3 +46,9 @@ out/
 _site/
 *.css
 !petclinic.css
+
+### Secrets ###
+secrets/
+*.key
+*.pem
+*.p12
