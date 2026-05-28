@@ -19,6 +19,7 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,5 +55,27 @@ public interface VetRepository extends Repository<Vet, Integer> {
 	@Transactional(readOnly = true)
 	@Cacheable("vets")
 	Page<Vet> findAll(Pageable pageable) throws DataAccessException;
+
+	/**
+	 * Retrieve all <code>Vet</code>s from the data store with specialties eagerly loaded.
+	 * This method uses explicit JOIN FETCH to avoid N+1 query problems when specialties
+	 * are needed.
+	 * @return a <code>Collection</code> of <code>Vet</code>s with specialties loaded
+	 */
+	@Transactional(readOnly = true)
+	@Query("SELECT DISTINCT v FROM Vet v LEFT JOIN FETCH v.specialties")
+	Collection<Vet> findAllWithSpecialties() throws DataAccessException;
+
+	/**
+	 * Retrieve all <code>Vet</code>s from data store in Pages with specialties eagerly
+	 * loaded. This method uses explicit JOIN FETCH to avoid N+1 query problems when
+	 * specialties are needed.
+	 * @param pageable
+	 * @return
+	 * @throws DataAccessException
+	 */
+	@Transactional(readOnly = true)
+	@Query("SELECT DISTINCT v FROM Vet v LEFT JOIN FETCH v.specialties")
+	Page<Vet> findAllWithSpecialties(Pageable pageable) throws DataAccessException;
 
 }

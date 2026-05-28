@@ -20,6 +20,8 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * Repository class for <code>Owner</code> domain objects. All method names are compliant
@@ -45,6 +47,19 @@ public interface OwnerRepository extends JpaRepository<Owner, Integer> {
 	Page<Owner> findByLastNameStartingWith(String lastName, Pageable pageable);
 
 	/**
+	 * Retrieve {@link Owner}s from the data store by last name with pets eagerly loaded,
+	 * returning all owners whose last name <i>starts</i> with the given name. This method
+	 * uses explicit JOIN FETCH to avoid N+1 query problems when pets are needed.
+	 * @param lastName Value to search for
+	 * @param pageable pagination information
+	 * @return a Page of matching {@link Owner}s with pets loaded (or an empty Page if
+	 * none found)
+	 */
+	@Query(value = "SELECT DISTINCT o FROM Owner o LEFT JOIN FETCH o.pets WHERE o.lastName LIKE :lastName%",
+			countQuery = "SELECT COUNT(o) FROM Owner o WHERE o.lastName LIKE :lastName%")
+	Page<Owner> findByLastNameStartingWithAndFetchPets(@Param("lastName") String lastName, Pageable pageable);
+
+	/**
 	 * Retrieve an {@link Owner} from the data store by id.
 	 * <p>
 	 * This method returns an {@link Optional} containing the {@link Owner} if found. If
@@ -58,5 +73,26 @@ public interface OwnerRepository extends JpaRepository<Owner, Integer> {
 	 * input for id)
 	 */
 	Optional<Owner> findById(Integer id);
+
+	/**
+	 * Retrieve an {@link Owner} from the data store by id with pets eagerly loaded. This
+	 * method uses explicit JOIN FETCH to avoid N+1 query problems when pets are needed.
+	 * @param id the id to search for
+	 * @return an {@link Optional} containing the {@link Owner} with pets loaded, or an
+	 * empty {@link Optional} if not found.
+	 */
+	@Query("SELECT o FROM Owner o LEFT JOIN FETCH o.pets WHERE o.id = :id")
+	Optional<Owner> findByIdWithPets(@Param("id") Integer id);
+
+	/**
+	 * Retrieve an {@link Owner} from the data store by id with pets and their visits
+	 * eagerly loaded. This method uses explicit JOIN FETCH to avoid N+1 query problems
+	 * when pets and visits are needed.
+	 * @param id the id to search for
+	 * @return an {@link Optional} containing the {@link Owner} with pets and visits
+	 * loaded, or an empty {@link Optional} if not found.
+	 */
+	@Query("SELECT DISTINCT o FROM Owner o LEFT JOIN FETCH o.pets p LEFT JOIN FETCH p.visits WHERE o.id = :id")
+	Optional<Owner> findByIdWithPetsAndVisits(@Param("id") Integer id);
 
 }
