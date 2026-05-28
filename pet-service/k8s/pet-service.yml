@@ -1,0 +1,132 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pet-service
+  labels:
+    app: pet-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: pet-service
+  template:
+    metadata:
+      labels:
+        app: pet-service
+    spec:
+      containers:
+      - name: pet-service
+        image: pet-service:latest
+        ports:
+        - containerPort: 8083
+        env:
+        - name: SPRING_PROFILES_ACTIVE
+          value: "k8s"
+        - name: OWNER_SERVICE_URL
+          value: "http://owner-service:8081"
+        - name: VET_SERVICE_URL
+          value: "http://vet-service:8082"
+        - name: SPRING_DATASOURCE_URL
+          value: "jdbc:postgresql://postgres:5432/petclinic"
+        - name: SPRING_DATASOURCE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: postgres-secret
+              key: username
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: postgres-secret
+              key: password
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 8083
+          initialDelaySeconds: 60
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 8083
+          initialDelaySeconds: 30
+          periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pet-service
+  labels:
+    app: pet-service
+spec:
+  selector:
+    app: pet-service
+  ports:
+  - port: 8083
+    targetPort: 8083
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pet-service-config
+data:
+  application-k8s.yml: |
+    server:
+      port: 8083
+    
+    spring:
+      application:
+        name: pet-service
+      
+      datasource:
+        driver-class-name: org.postgresql.Driver
+      
+      jpa:
+        hibernate:
+          ddl-auto: validate
+        show-sql: false
+        database-platform: org.hibernate.dialect.PostgreSQLDialect
+    
+    # Service URLs
+    owner-service:
+      url: http://owner-service:8081
+    
+    vet-service:
+      url: http://vet-service:8082
+    
+    # Circuit breaker configuration
+    resilience4j:
+      circuitbreaker:
+        instances:
+          owner-service:
+            register-health-indicator: true
+            sliding-window-size: 10
+            minimum-number-of-calls: 5
+            permitted-number-of-calls-in-half-open-state: 3
+            wait-duration-in-open-state: 10s
+            failure-rate-threshold: 50
+          vet-service:
+            register-health-indicator: true
+            sliding-window-size: 10
+            minimum-number-of-calls: 5
+            permitted-number-of-calls-in-half-open-state: 3
+            wait-duration-in-open-state: 10s
+            failure-rate-threshold: 50
+    
+    # Actuator endpoints
+    management:
+      endpoints:
+        web:
+          exposure:
+            include: health,info,circuitbreakers
+      endpoint:
+        health:
+          show-details: always
