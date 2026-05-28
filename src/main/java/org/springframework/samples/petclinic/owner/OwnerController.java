@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.Tracer;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -52,8 +54,11 @@ class OwnerController {
 
 	private final OwnerRepository owners;
 
-	public OwnerController(OwnerRepository owners) {
+	private final Tracer tracer;
+
+	public OwnerController(OwnerRepository owners, Tracer tracer) {
 		this.owners = owners;
+		this.tracer = tracer;
 	}
 
 	@InitBinder
@@ -63,10 +68,20 @@ class OwnerController {
 
 	@ModelAttribute("owner")
 	public Owner findOwner(@PathVariable(name = "ownerId", required = false) Integer ownerId) {
-		return ownerId == null ? new Owner()
-				: this.owners.findById(ownerId)
-					.orElseThrow(() -> new IllegalArgumentException("Owner not found with id: " + ownerId
-							+ ". Please ensure the ID is correct " + "and the owner exists in the database."));
+		if (ownerId == null) {
+			return new Owner();
+		}
+
+		Span span = tracer.spanBuilder("owner.find").startSpan();
+		try {
+			span.setAttribute("owner.id", ownerId);
+			return this.owners.findById(ownerId)
+				.orElseThrow(() -> new IllegalArgumentException("Owner not found with id: " + ownerId
+						+ ". Please ensure the ID is correct " + "and the owner exists in the database."));
+		}
+		finally {
+			span.end();
+		}
 	}
 
 	@GetMapping("/owners/new")
@@ -76,14 +91,26 @@ class OwnerController {
 
 	@PostMapping("/owners/new")
 	public String processCreationForm(@Valid Owner owner, BindingResult result, RedirectAttributes redirectAttributes) {
-		if (result.hasErrors()) {
-			redirectAttributes.addFlashAttribute("error", "There was an error in creating the owner.");
-			return VIEWS_OWNER_CREATE_OR_UPDATE_FORM;
-		}
+		Span span = tracer.spanBuilder("owner.create").startSpan();
+		try {
+			span.setAttribute("owner.firstName", owner.getFirstName());
+			span.setAttribute("owner.lastName", owner.getLastName());
 
-		this.owners.save(owner);
-		redirectAttributes.addFlashAttribute("message", "New Owner Created");
-		return "redirect:/owners/" + owner.getId();
+			if (result.hasErrors()) {
+				span.setAttribute("validation.errors", true);
+				redirectAttributes.addFlashAttribute("error", "There was an error in creating the owner.");
+				return VIEWS_OWNER_CREATE_OR_UPDATE_FORM;
+			}
+
+			this.owners.save(owner);
+			span.setAttribute("owner.id", owner.getId());
+			span.setAttribute("operation.success", true);
+			redirectAttributes.addFlashAttribute("message", "New Owner Created");
+			return "redirect:/owners/" + owner.getId();
+		}
+		finally {
+			span.end();
+		}
 	}
 
 	@GetMapping("/owners/find")
@@ -94,28 +121,42 @@ class OwnerController {
 	@GetMapping("/owners")
 	public String processFindForm(@RequestParam(defaultValue = "1") int page, Owner owner, BindingResult result,
 			Model model) {
-		// allow parameterless GET request for /owners to return all records
-		String lastName = owner.getLastName();
-		if (lastName == null) {
-			lastName = ""; // empty string signifies broadest possible search
-		}
+		Span span = tracer.spanBuilder("owner.search").startSpan();
+		try {
+			// allow parameterless GET request for /owners to return all records
+			String lastName = owner.getLastName();
+			if (lastName == null) {
+				lastName = ""; // empty string signifies broadest possible search
+			}
 
-		// find owners by last name
-		Page<Owner> ownersResults = findPaginatedForOwnersLastName(page, lastName);
-		if (ownersResults.isEmpty()) {
-			// no owners found
-			result.rejectValue("lastName", "notFound", "not found");
-			return "owners/findOwners";
-		}
+			span.setAttribute("search.lastName", lastName);
+			span.setAttribute("search.page", page);
 
-		if (ownersResults.getTotalElements() == 1) {
-			// 1 owner found
-			owner = ownersResults.iterator().next();
-			return "redirect:/owners/" + owner.getId();
-		}
+			// find owners by last name
+			Page<Owner> ownersResults = findPaginatedForOwnersLastName(page, lastName);
+			span.setAttribute("search.results.count", ownersResults.getTotalElements());
 
-		// multiple owners found
-		return addPaginationModel(page, model, ownersResults);
+			if (ownersResults.isEmpty()) {
+				// no owners found
+				span.setAttribute("search.results.empty", true);
+				result.rejectValue("lastName", "notFound", "not found");
+				return "owners/findOwners";
+			}
+
+			if (ownersResults.getTotalElements() == 1) {
+				// 1 owner found
+				span.setAttribute("search.results.single", true);
+				owner = ownersResults.iterator().next();
+				return "redirect:/owners/" + owner.getId();
+			}
+
+			// multiple owners found
+			span.setAttribute("search.results.multiple", true);
+			return addPaginationModel(page, model, ownersResults);
+		}
+		finally {
+			span.end();
+		}
 	}
 
 	private String addPaginationModel(int page, Model model, Page<Owner> paginated) {
@@ -141,21 +182,34 @@ class OwnerController {
 	@PostMapping("/owners/{ownerId}/edit")
 	public String processUpdateOwnerForm(@Valid Owner owner, BindingResult result, @PathVariable("ownerId") int ownerId,
 			RedirectAttributes redirectAttributes) {
-		if (result.hasErrors()) {
-			redirectAttributes.addFlashAttribute("error", "There was an error in updating the owner.");
-			return VIEWS_OWNER_CREATE_OR_UPDATE_FORM;
-		}
+		Span span = tracer.spanBuilder("owner.update").startSpan();
+		try {
+			span.setAttribute("owner.id", ownerId);
+			span.setAttribute("owner.firstName", owner.getFirstName());
+			span.setAttribute("owner.lastName", owner.getLastName());
 
-		if (!Objects.equals(owner.getId(), ownerId)) {
-			result.rejectValue("id", "mismatch", "The owner ID in the form does not match the URL.");
-			redirectAttributes.addFlashAttribute("error", "Owner ID mismatch. Please try again.");
-			return "redirect:/owners/{ownerId}/edit";
-		}
+			if (result.hasErrors()) {
+				span.setAttribute("validation.errors", true);
+				redirectAttributes.addFlashAttribute("error", "There was an error in updating the owner.");
+				return VIEWS_OWNER_CREATE_OR_UPDATE_FORM;
+			}
 
-		owner.setId(ownerId);
-		this.owners.save(owner);
-		redirectAttributes.addFlashAttribute("message", "Owner Values Updated");
-		return "redirect:/owners/{ownerId}";
+			if (!Objects.equals(owner.getId(), ownerId)) {
+				span.setAttribute("id.mismatch", true);
+				result.rejectValue("id", "mismatch", "The owner ID in the form does not match the URL.");
+				redirectAttributes.addFlashAttribute("error", "Owner ID mismatch. Please try again.");
+				return "redirect:/owners/{ownerId}/edit";
+			}
+
+			owner.setId(ownerId);
+			this.owners.save(owner);
+			span.setAttribute("operation.success", true);
+			redirectAttributes.addFlashAttribute("message", "Owner Values Updated");
+			return "redirect:/owners/{ownerId}";
+		}
+		finally {
+			span.end();
+		}
 	}
 
 	/**
@@ -165,12 +219,25 @@ class OwnerController {
 	 */
 	@GetMapping("/owners/{ownerId}")
 	public ModelAndView showOwner(@PathVariable("ownerId") int ownerId) {
-		ModelAndView mav = new ModelAndView("owners/ownerDetails");
-		Optional<Owner> optionalOwner = this.owners.findById(ownerId);
-		Owner owner = optionalOwner.orElseThrow(() -> new IllegalArgumentException(
-				"Owner not found with id: " + ownerId + ". Please ensure the ID is correct "));
-		mav.addObject(owner);
-		return mav;
+		Span span = tracer.spanBuilder("owner.show").startSpan();
+		try {
+			span.setAttribute("owner.id", ownerId);
+
+			ModelAndView mav = new ModelAndView("owners/ownerDetails");
+			Optional<Owner> optionalOwner = this.owners.findById(ownerId);
+			Owner owner = optionalOwner.orElseThrow(() -> new IllegalArgumentException(
+					"Owner not found with id: " + ownerId + ". Please ensure the ID is correct "));
+
+			span.setAttribute("owner.firstName", owner.getFirstName());
+			span.setAttribute("owner.lastName", owner.getLastName());
+			span.setAttribute("owner.pets.count", owner.getPets().size());
+
+			mav.addObject(owner);
+			return mav;
+		}
+		finally {
+			span.end();
+		}
 	}
 
 }
