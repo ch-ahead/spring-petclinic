@@ -27,12 +27,15 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.test.context.aot.DisabledInAotMode;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.validation.BindingResult;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
@@ -59,28 +62,36 @@ class PetControllerTests {
 	private MockMvc mockMvc;
 
 	@MockitoBean
-	private OwnerRepository owners;
+	private PetService petService;
 
-	@MockitoBean
-	private PetTypeRepository types;
+	private Owner testOwner;
+
+	private Pet testPet;
+
+	private PetType hamsterType;
 
 	@BeforeEach
 	void setup() {
-		PetType cat = new PetType();
-		cat.setId(3);
-		cat.setName("hamster");
-		given(this.types.findPetTypes()).willReturn(List.of(cat));
+		hamsterType = new PetType();
+		hamsterType.setId(3);
+		hamsterType.setName("hamster");
+		given(this.petService.findAllPetTypes()).willReturn(List.of(hamsterType));
 
-		Owner owner = new Owner();
-		Pet pet = new Pet();
+		testOwner = new Owner();
+		testOwner.setId(TEST_OWNER_ID);
+		testPet = new Pet();
 		Pet dog = new Pet();
-		owner.addPet(pet);
-		owner.addPet(dog);
-		pet.setId(TEST_PET_ID);
+		testOwner.addPet(testPet);
+		testOwner.addPet(dog);
+		testPet.setId(TEST_PET_ID);
 		dog.setId(TEST_PET_ID + 1);
-		pet.setName("petty");
+		testPet.setName("petty");
 		dog.setName("doggy");
-		given(this.owners.findById(TEST_OWNER_ID)).willReturn(Optional.of(owner));
+
+		given(this.petService.findOwnerById(TEST_OWNER_ID)).willReturn(testOwner);
+		given(this.petService.findPetByOwnerAndPetId(TEST_OWNER_ID, null)).willReturn(new Pet());
+		given(this.petService.findPetByOwnerAndPetId(TEST_OWNER_ID, TEST_PET_ID)).willReturn(testPet);
+		given(this.petService.createNewPet()).willReturn(new Pet());
 	}
 
 	@Test
@@ -93,6 +104,9 @@ class PetControllerTests {
 
 	@Test
 	void processCreationFormSuccess() throws Exception {
+		given(petService.validatePetForCreation(eq(testOwner), any(Pet.class), any(BindingResult.class)))
+			.willReturn(true);
+
 		mockMvc
 			.perform(post("/owners/{ownerId}/pets/new", TEST_OWNER_ID).param("name", "Betty")
 				.param("type", "hamster")
@@ -106,6 +120,9 @@ class PetControllerTests {
 
 		@Test
 		void processCreationFormWithBlankName() throws Exception {
+			given(petService.validatePetForCreation(eq(testOwner), any(Pet.class), any(BindingResult.class)))
+				.willReturn(false);
+
 			mockMvc
 				.perform(post("/owners/{ownerId}/pets/new", TEST_OWNER_ID).param("name", "\t \n")
 					.param("birthDate", "2015-02-12"))
@@ -119,6 +136,9 @@ class PetControllerTests {
 
 		@Test
 		void processCreationFormWithDuplicateName() throws Exception {
+			given(petService.validatePetForCreation(eq(testOwner), any(Pet.class), any(BindingResult.class)))
+				.willReturn(false);
+
 			mockMvc
 				.perform(post("/owners/{ownerId}/pets/new", TEST_OWNER_ID).param("name", "petty")
 					.param("birthDate", "2015-02-12"))
@@ -132,6 +152,9 @@ class PetControllerTests {
 
 		@Test
 		void processCreationFormWithMissingPetType() throws Exception {
+			given(petService.validatePetForCreation(eq(testOwner), any(Pet.class), any(BindingResult.class)))
+				.willReturn(false);
+
 			mockMvc
 				.perform(post("/owners/{ownerId}/pets/new", TEST_OWNER_ID).param("name", "Betty")
 					.param("birthDate", "2015-02-12"))
@@ -145,6 +168,9 @@ class PetControllerTests {
 
 		@Test
 		void processCreationFormWithInvalidBirthDate() throws Exception {
+			given(petService.validatePetForCreation(eq(testOwner), any(Pet.class), any(BindingResult.class)))
+				.willReturn(false);
+
 			LocalDate currentDate = LocalDate.now();
 			String futureBirthDate = currentDate.plusMonths(1).toString();
 
@@ -171,6 +197,9 @@ class PetControllerTests {
 
 	@Test
 	void processUpdateFormSuccess() throws Exception {
+		given(petService.validatePetForUpdate(eq(testOwner), any(Pet.class), any(BindingResult.class)))
+			.willReturn(true);
+
 		mockMvc
 			.perform(post("/owners/{ownerId}/pets/{petId}/edit", TEST_OWNER_ID, TEST_PET_ID).param("name", "Betty")
 				.param("type", "hamster")
@@ -184,6 +213,9 @@ class PetControllerTests {
 
 		@Test
 		void processUpdateFormWithInvalidBirthDate() throws Exception {
+			given(petService.validatePetForUpdate(eq(testOwner), any(Pet.class), any(BindingResult.class)))
+				.willReturn(false);
+
 			mockMvc
 				.perform(post("/owners/{ownerId}/pets/{petId}/edit", TEST_OWNER_ID, TEST_PET_ID).param("name", " ")
 					.param("birthDate", "2015/02/12"))
@@ -196,6 +228,9 @@ class PetControllerTests {
 
 		@Test
 		void processUpdateFormWithBlankName() throws Exception {
+			given(petService.validatePetForUpdate(eq(testOwner), any(Pet.class), any(BindingResult.class)))
+				.willReturn(false);
+
 			mockMvc
 				.perform(post("/owners/{ownerId}/pets/{petId}/edit", TEST_OWNER_ID, TEST_PET_ID).param("name", "  ")
 					.param("birthDate", "2015-02-12"))
