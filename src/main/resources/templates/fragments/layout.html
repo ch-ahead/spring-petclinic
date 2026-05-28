@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 
-<html th:fragment="layout (template, menu)" xmlns:th="https://www.thymeleaf.org">
+<html th:fragment="layout (template, menu)" xmlns:th="https://www.thymeleaf.org" xmlns:sec="https://www.thymeleaf.org/extras/spring-security">
 
 <head>
 
@@ -59,6 +59,26 @@
             <span th:text="#{error}">Error</span>
           </li>
 
+        </ul>
+        
+        <ul class="nav navbar-nav ms-auto">
+          <li class="nav-item" sec:authorize="isAuthenticated()">
+            <span class="navbar-text">
+              Welcome, <span sec:authentication="name">User</span>!
+            </span>
+          </li>
+          <li class="nav-item" sec:authorize="isAuthenticated()">
+            <form th:action="@{/logout}" method="post" class="d-inline">
+              <button type="submit" class="btn btn-link nav-link" style="border: none; background: none;">
+                <span class="fa fa-sign-out" aria-hidden="true"></span> Logout
+              </button>
+            </form>
+          </li>
+          <li class="nav-item" sec:authorize="!isAuthenticated()">
+            <a class="nav-link" th:href="@{/login}">
+              <span class="fa fa-sign-in" aria-hidden="true"></span> Login
+            </a>
+          </li>
         </ul>
       </div>
     </div>
