@@ -23,7 +23,6 @@ import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.aot.DisabledInAotMode;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -31,7 +30,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
-import static org.mockito.ArgumentMatchers.any;
+import java.util.Collection;
+
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -49,7 +49,7 @@ class VetControllerTests {
 	private MockMvc mockMvc;
 
 	@MockitoBean
-	private VetRepository vets;
+	private VetService vetService;
 
 	private Vet james() {
 		Vet james = new Vet();
@@ -73,10 +73,13 @@ class VetControllerTests {
 
 	@BeforeEach
 	void setup() {
-		given(this.vets.findAll()).willReturn(Lists.newArrayList(james(), helen()));
-		given(this.vets.findAll(any(Pageable.class)))
-			.willReturn(new PageImpl<Vet>(Lists.newArrayList(james(), helen())));
+		Collection<Vet> vets = Lists.newArrayList(james(), helen());
+		given(this.vetService.findAllVets()).willReturn(vets);
+		given(this.vetService.findVetsPaginated(1)).willReturn(new PageImpl<>(Lists.newArrayList(james(), helen())));
 
+		Vets vetsWrapper = new Vets();
+		vetsWrapper.getVetList().addAll(vets);
+		given(this.vetService.createVetsWrapper(vets)).willReturn(vetsWrapper);
 	}
 
 	@Test
