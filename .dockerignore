@@ -1,0 +1,33 @@
+# Ignore files that shouldn't be included in Docker build context
+target/
+.git/
+.gitignore
+README.md
+LICENSE.txt
+*.md
+.editorconfig
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Test files
+test-dockerfile.sh
+
+# Docker files
+docker-compose.yml
+Dockerfile.*
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.temp
